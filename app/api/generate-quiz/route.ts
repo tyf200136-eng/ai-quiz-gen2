@@ -1,0 +1,86 @@
+import { GoogleGenerativeAI } from "@google/generative-ai";
+import { NextRequest, NextResponse } from "next/server";
+
+const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY || "");
+
+export async function POST(request: NextRequest) {
+  console.log("🔵 وصل الطلب للـ API");
+  console.log("🔑 المفتاح موجود؟", !!process.env.GEMINI_API_KEY);
+
+  try {
+    const { notes } = await request.json();
+
+    if (!notes || notes.trim().length < 100) {
+      return NextResponse.json(
+        { error: "النص قصير جداً" },
+        { status: 400 }
+      );
+    }
+
+    const model = genAI.getGenerativeModel({
+      model: "gemini-flash-latest",
+      generationConfig: {
+        responseMimeType: "application/json",
+      },
+    });
+
+    const prompt = `أنت معلم خبير. اقرأ المحتوى التالي وولّد اختباراً من 10 أسئلة اختيار من متعدد.
+
+قواعد مهمة:
+- ولّد 10 أسئلة بالضبط
+- كل سؤال له 4 خيارات
+- إجابة واحدة صحيحة فقط لكل سؤال
+- الأسئلة مستندة فقط على المحتوى المُقدَّم
+- استخدم نفس لغة المحتوى (عربي أو إنجليزي)
+- نوّع بين أسئلة الفهم والتطبيق والتحليل
+- اجعل الخيارات الخاطئة منطقية ومُقنعة
+- لكل سؤال، اكتب شرحاً واضحاً لماذا الإجابة الصحيحة صحيحة
+
+أرجع النتيجة بصيغة JSON بهذا الشكل تماماً:
+{
+  "questions": [
+    {
+      "question": "نص السؤال",
+      "options": ["الخيار الأول", "الخيار الثاني", "الخيار الثالث", "الخيار الرابع"],
+      "correctAnswer": 0,
+      "explanation": "شرح لماذا الإجابة الصحيحة"
+    }
+  ]
+}
+
+ملاحظة: correctAnswer هو رقم من 0 إلى 3 يمثل فهرس الإجابة الصحيحة.
+
+المحتوى:
+"""
+${notes}
+"""`;
+
+    const result = await model.generateContent(prompt);
+    const responseText = result.response.text();
+    const quizData = JSON.parse(responseText);
+
+    if (!quizData.questions || !Array.isArray(quizData.questions)) {
+      throw new Error("صيغة الاستجابة غير صحيحة");
+    }
+
+    return NextResponse.json(quizData);
+  } catch (error: unknown) {
+    console.error("❌ خطأ في توليد الاختبار:");
+    console.error(error);
+
+    const errorObj = error as { status?: number; message?: string };
+
+    if (errorObj?.status === 429) {
+      return NextResponse.json(
+        { error: "تم تجاوز الحد المسموح. انتظري دقيقة وحاولي مرة أخرى." },
+        { status: 429 }
+      );
+    }
+
+    const errorMessage = errorObj?.message || "خطأ غير معروف";
+    return NextResponse.json(
+      { error: `حدث خطأ: ${errorMessage}` },
+      { status: 500 }
+    );
+  }
+}
