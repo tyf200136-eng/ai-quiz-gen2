@@ -49,7 +49,7 @@ export default function Home() {
       }
 
       setNotes(data.text);
-      setPdfInfo(`✓ تم استخراج النص من ${file.name} (${data.numPages} صفحة)`);
+      setPdfInfo(`✓ تم استخراج النص من ${file.name}`);
     } catch (err) {
       const message = err instanceof Error ? err.message : "حدث خطأ";
       setError(message);
