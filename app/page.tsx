@@ -19,10 +19,14 @@ export default function Home() {
   const [error, setError] = useState("");
   const [questions, setQuestions] = useState<Question[]>([]);
 
-// حالات رفع PDF
+  // حالات رفع PDF
   const [isUploading, setIsUploading] = useState(false);
   const [pdfInfo, setPdfInfo] = useState<string>("");
 
+  // حالات الاختبار
+  const [currentQuestion, setCurrentQuestion] = useState(0);
+  const [userAnswers, setUserAnswers] = useState<number[]>([]);
+  const [selectedOption, setSelectedOption] = useState<number | null>(null);
 
   // رفع PDF واستخراج النص
   const handlePdfUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -59,13 +63,7 @@ export default function Home() {
     }
   };
 
-
-  // حالات الاختبار
-  const [currentQuestion, setCurrentQuestion] = useState(0);
-  const [userAnswers, setUserAnswers] = useState<number[]>([]);
-  const [selectedOption, setSelectedOption] = useState<number | null>(null);
-
-  // توليد الاختبار
+  // توليد الاختبار من النص
   const handleGenerate = async () => {
     setError("");
 
@@ -143,7 +141,7 @@ export default function Home() {
     setCurrentQuestion(0);
     setSelectedOption(null);
     setError("");
-    setPdfInfo(""); 
+    setPdfInfo("");
   };
 
   // ============== شاشة الإدخال ==============
@@ -161,9 +159,7 @@ export default function Home() {
           </div>
 
           <div className="bg-white dark:bg-slate-800 rounded-2xl shadow-xl p-6 md:p-8">
-            <label className="block text-slate-700 dark:text-slate-200 font-semibold mb-3">
-              ملاحظاتك الدراسية
-              {/* رفع PDF */}
+            {/* قسم رفع PDF */}
             <div className="mb-6 p-4 border-2 border-dashed border-slate-300 dark:border-slate-600 rounded-xl bg-slate-50 dark:bg-slate-900/50">
               <label className="block text-slate-700 dark:text-slate-200 font-semibold mb-3">
                 📄 ارفع ملف PDF (10 صفحات كحد أقصى)
@@ -194,9 +190,14 @@ export default function Home() {
             {/* فاصل */}
             <div className="flex items-center mb-4">
               <div className="flex-1 border-t border-slate-300 dark:border-slate-600"></div>
-              <span className="px-3 text-sm text-slate-500">أو الصق النص يدوياً</span>
+              <span className="px-3 text-sm text-slate-500">
+                أو الصق النص يدوياً
+              </span>
               <div className="flex-1 border-t border-slate-300 dark:border-slate-600"></div>
             </div>
+
+            <label className="block text-slate-700 dark:text-slate-200 font-semibold mb-3">
+              ملاحظاتك الدراسية
             </label>
 
             <textarea
@@ -221,10 +222,12 @@ export default function Home() {
 
             <button
               onClick={handleGenerate}
-              disabled={isLoading}
+              disabled={isLoading || isUploading}
               className="w-full mt-6 bg-blue-600 hover:bg-blue-700 disabled:bg-slate-400 text-white font-semibold py-4 rounded-xl transition shadow-lg hover:shadow-xl disabled:cursor-not-allowed"
             >
-              {isLoading ? "جارٍ توليد الأسئلة... (10-20 ثانية)" : "توليد الاختبار"}
+              {isLoading
+                ? "جارٍ توليد الأسئلة... (10-20 ثانية)"
+                : "توليد الاختبار"}
             </button>
           </div>
 
@@ -247,7 +250,9 @@ export default function Home() {
           {/* شريط التقدم */}
           <div className="mb-6">
             <div className="flex justify-between items-center mb-2 text-slate-700 dark:text-slate-200 font-semibold">
-              <span>السؤال {currentQuestion + 1} من {questions.length}</span>
+              <span>
+                السؤال {currentQuestion + 1} من {questions.length}
+              </span>
               <span>{Math.round(progress)}%</span>
             </div>
             <div className="w-full bg-slate-200 dark:bg-slate-700 rounded-full h-3">
@@ -260,7 +265,10 @@ export default function Home() {
 
           {/* بطاقة السؤال */}
           <div className="bg-white dark:bg-slate-800 rounded-2xl shadow-xl p-6 md:p-8">
-            <h2 className="text-xl md:text-2xl font-bold text-slate-800 dark:text-white mb-6 leading-relaxed" dir="auto">
+            <h2
+              className="text-xl md:text-2xl font-bold text-slate-800 dark:text-white mb-6 leading-relaxed"
+              dir="auto"
+            >
               {question.question}
             </h2>
 
@@ -291,7 +299,9 @@ export default function Home() {
               disabled={selectedOption === null}
               className="w-full mt-6 bg-blue-600 hover:bg-blue-700 disabled:bg-slate-400 text-white font-semibold py-4 rounded-xl transition shadow-lg disabled:cursor-not-allowed"
             >
-              {currentQuestion < questions.length - 1 ? "السؤال التالي" : "إنهاء الاختبار"}
+              {currentQuestion < questions.length - 1
+                ? "السؤال التالي"
+                : "إنهاء الاختبار"}
             </button>
           </div>
         </div>
@@ -311,7 +321,11 @@ export default function Home() {
       <div className="max-w-3xl mx-auto">
         {/* بطاقة النتيجة */}
         <div className="bg-white dark:bg-slate-800 rounded-2xl shadow-xl p-8 mb-6 text-center">
-          <div className={`text-7xl mb-4 ${passed ? "text-green-500" : "text-orange-500"}`}>
+          <div
+            className={`text-7xl mb-4 ${
+              passed ? "text-green-500" : "text-orange-500"
+            }`}
+          >
             {passed ? "🎉" : "💪"}
           </div>
           <h1 className="text-3xl font-bold text-slate-800 dark:text-white mb-2">
@@ -336,18 +350,36 @@ export default function Home() {
             </h2>
             <div className="space-y-4">
               {wrongAnswers.map((q) => (
-                <div key={q.index} className="border-r-4 border-red-400 bg-red-50 dark:bg-red-900/20 p-4 rounded-lg">
-                  <p className="font-semibold text-slate-800 dark:text-white mb-3" dir="auto">
+                <div
+                  key={q.index}
+                  className="border-r-4 border-red-400 bg-red-50 dark:bg-red-900/20 p-4 rounded-lg"
+                >
+                  <p
+                    className="font-semibold text-slate-800 dark:text-white mb-3"
+                    dir="auto"
+                  >
                     السؤال {q.index + 1}: {q.question}
                   </p>
-                  <p className="text-red-700 dark:text-red-300 mb-2" dir="auto">
-                    <span className="font-semibold">إجابتك:</span> {q.options[q.userAnswer]}
+                  <p
+                    className="text-red-700 dark:text-red-300 mb-2"
+                    dir="auto"
+                  >
+                    <span className="font-semibold">إجابتك:</span>{" "}
+                    {q.options[q.userAnswer]}
                   </p>
-                  <p className="text-green-700 dark:text-green-300 mb-3" dir="auto">
-                    <span className="font-semibold">الإجابة الصحيحة:</span> {q.options[q.correctAnswer]}
+                  <p
+                    className="text-green-700 dark:text-green-300 mb-3"
+                    dir="auto"
+                  >
+                    <span className="font-semibold">الإجابة الصحيحة:</span>{" "}
+                    {q.options[q.correctAnswer]}
                   </p>
-                  <p className="text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-800 p-3 rounded" dir="auto">
-                    <span className="font-semibold">الشرح:</span> {q.explanation}
+                  <p
+                    className="text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-800 p-3 rounded"
+                    dir="auto"
+                  >
+                    <span className="font-semibold">الشرح:</span>{" "}
+                    {q.explanation}
                   </p>
                 </div>
               ))}

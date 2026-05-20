@@ -3,6 +3,34 @@ import { NextRequest, NextResponse } from "next/server";
 
 const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY || "");
 
+// دالة retry تلقائي عند ازدحام السيرفر
+async function callWithRetry<T>(
+  fn: () => Promise<T>,
+  maxRetries = 3,
+  delayMs = 2000
+): Promise<T> {
+  for (let attempt = 0; attempt < maxRetries; attempt++) {
+    try {
+      return await fn();
+    } catch (error: unknown) {
+      const err = error as { status?: number };
+      const isLastAttempt = attempt === maxRetries - 1;
+      const isRetryable = err.status === 503 || err.status === 429;
+
+      if (isLastAttempt || !isRetryable) {
+        throw error;
+      }
+
+      const waitTime = delayMs * Math.pow(2, attempt);
+      console.log(
+        `⏳ محاولة ${attempt + 1} فشلت (${err.status}). إعادة المحاولة بعد ${waitTime}ms...`
+      );
+      await new Promise((resolve) => setTimeout(resolve, waitTime));
+    }
+  }
+  throw new Error("Max retries reached");
+}
+
 export async function POST(request: NextRequest) {
   console.log("🔵 وصل الطلب للـ API");
   console.log("🔑 المفتاح موجود؟", !!process.env.GEMINI_API_KEY);
@@ -11,14 +39,20 @@ export async function POST(request: NextRequest) {
     const { notes } = await request.json();
 
     if (!notes || notes.trim().length < 100) {
-      return NextResponse.json(
-        { error: "النص قصير جداً" },
-        { status: 400 }
-      );
+      return NextResponse.json({ error: "النص قصير جداً" }, { status: 400 });
+    }
+
+    // قص النص لو طويل جداً (يكفي لتوليد 10 أسئلة جيدة)
+    const MAX_CHARS = 30000;
+    const truncatedNotes =
+      notes.length > MAX_CHARS ? notes.substring(0, MAX_CHARS) : notes;
+
+    if (notes.length > MAX_CHARS) {
+      console.log(`✂️ تم قص النص من ${notes.length} إلى ${MAX_CHARS} حرف`);
     }
 
     const model = genAI.getGenerativeModel({
-      model: "gemini-flash-latest",
+      model: "gemini-2.5-flash",
       generationConfig: {
         responseMimeType: "application/json",
       },
@@ -52,10 +86,10 @@ export async function POST(request: NextRequest) {
 
 المحتوى:
 """
-${notes}
+${truncatedNotes}
 """`;
 
-    const result = await model.generateContent(prompt);
+    const result = await callWithRetry(() => model.generateContent(prompt));
     const responseText = result.response.text();
     const quizData = JSON.parse(responseText);
 
@@ -69,6 +103,16 @@ ${notes}
     console.error(error);
 
     const errorObj = error as { status?: number; message?: string };
+
+    if (errorObj?.status === 503) {
+      return NextResponse.json(
+        {
+          error:
+            "سيرفرات Google مزدحمة حالياً. حاولنا 3 مرات بدون نجاح. الرجاء المحاولة بعد دقيقتين.",
+        },
+        { status: 503 }
+      );
+    }
 
     if (errorObj?.status === 429) {
       return NextResponse.json(
