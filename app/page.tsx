@@ -59,12 +59,13 @@ export default function Home() {
       setError(message);
     } finally {
       setIsUploading(false);
-      e.target.value = ""; // عشان يقبل نفس الملف مرة ثانية
+      e.target.value = "";
     }
   };
 
   // توليد الاختبار من النص
-  const handleGenerate = async () => {
+  // forceRegenerate=true عند ضغط زر "إعادة بأسئلة جديدة" لتجاوز الـ cache
+  const handleGenerate = async (forceRegenerate = false) => {
     setError("");
 
     if (notes.trim().length < 100) {
@@ -78,7 +79,7 @@ export default function Home() {
       const response = await fetch("/api/generate-quiz", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ notes }),
+        body: JSON.stringify({ notes, forceRegenerate }),
       });
 
       const data = await response.json();
@@ -127,9 +128,9 @@ export default function Home() {
     ).length;
   };
 
-  // إعادة الاختبار بأسئلة جديدة
+  // إعادة الاختبار بأسئلة جديدة (مع تجاوز الـ cache)
   const handleRetake = () => {
-    handleGenerate();
+    handleGenerate(true); // forceRegenerate = true
   };
 
   // البدء من جديد بمحتوى مختلف
@@ -159,8 +160,33 @@ export default function Home() {
           </div>
 
           <div className="bg-white dark:bg-slate-800 rounded-2xl shadow-xl p-6 md:p-8">
-            {/* قسم رفع PDF */}
-            <div className="mb-6 p-4 border-2 border-dashed border-slate-300 dark:border-slate-600 rounded-xl bg-slate-50 dark:bg-slate-900/50">
+            <label className="block text-slate-700 dark:text-slate-200 font-semibold mb-3">
+              ملاحظاتك الدراسية
+            </label>
+
+            <textarea
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+              placeholder="الصق ملاحظاتك هنا... (100 حرف على الأقل)"
+              className="w-full h-64 p-4 border-2 border-slate-200 dark:border-slate-700 rounded-xl bg-slate-50 dark:bg-slate-900 text-slate-800 dark:text-slate-100 focus:outline-none focus:border-blue-500 transition resize-none"
+              dir="auto"
+              disabled={isLoading}
+            />
+
+            <div className="flex justify-between items-center mt-2 text-sm text-slate-500">
+              <span>{notes.length} حرف</span>
+              <span>الحد الأدنى: 100 حرف</span>
+            </div>
+
+            <div className="flex items-center my-6">
+              <div className="flex-1 border-t border-slate-300 dark:border-slate-600"></div>
+              <span className="px-3 text-sm text-slate-500">
+                أو ارفع ملف PDF
+              </span>
+              <div className="flex-1 border-t border-slate-300 dark:border-slate-600"></div>
+            </div>
+
+            <div className="p-4 border-2 border-dashed border-slate-300 dark:border-slate-600 rounded-xl bg-slate-50 dark:bg-slate-900/50">
               <label className="block text-slate-700 dark:text-slate-200 font-semibold mb-3">
                 📄 ارفع ملف PDF (10 صفحات كحد أقصى)
               </label>
@@ -187,33 +213,6 @@ export default function Home() {
               )}
             </div>
 
-            {/* فاصل */}
-            <div className="flex items-center mb-4">
-              <div className="flex-1 border-t border-slate-300 dark:border-slate-600"></div>
-              <span className="px-3 text-sm text-slate-500">
-                أو الصق النص يدوياً
-              </span>
-              <div className="flex-1 border-t border-slate-300 dark:border-slate-600"></div>
-            </div>
-
-            <label className="block text-slate-700 dark:text-slate-200 font-semibold mb-3">
-              ملاحظاتك الدراسية
-            </label>
-
-            <textarea
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-              placeholder="الصق ملاحظاتك هنا... (100 حرف على الأقل)"
-              className="w-full h-64 p-4 border-2 border-slate-200 dark:border-slate-700 rounded-xl bg-slate-50 dark:bg-slate-900 text-slate-800 dark:text-slate-100 focus:outline-none focus:border-blue-500 transition resize-none"
-              dir="auto"
-              disabled={isLoading}
-            />
-
-            <div className="flex justify-between items-center mt-2 text-sm text-slate-500">
-              <span>{notes.length} حرف</span>
-              <span>الحد الأدنى: 100 حرف</span>
-            </div>
-
             {error && (
               <div className="mt-4 p-3 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 text-red-700 dark:text-red-300 rounded-lg">
                 {error}
@@ -221,7 +220,7 @@ export default function Home() {
             )}
 
             <button
-              onClick={handleGenerate}
+              onClick={() => handleGenerate(false)}
               disabled={isLoading || isUploading}
               className="w-full mt-6 bg-blue-600 hover:bg-blue-700 disabled:bg-slate-400 text-white font-semibold py-4 rounded-xl transition shadow-lg hover:shadow-xl disabled:cursor-not-allowed"
             >
@@ -232,7 +231,7 @@ export default function Home() {
           </div>
 
           <p className="text-center text-slate-500 dark:text-slate-400 text-sm mt-8">
-            مدعوم بـ Google Gemini AI
+           Crafted by Taif 2026
           </p>
         </div>
       </main>
@@ -247,7 +246,6 @@ export default function Home() {
     return (
       <main className="min-h-screen bg-gradient-to-b from-slate-50 to-slate-100 dark:from-slate-900 dark:to-slate-800 py-12 px-4">
         <div className="max-w-3xl mx-auto">
-          {/* شريط التقدم */}
           <div className="mb-6">
             <div className="flex justify-between items-center mb-2 text-slate-700 dark:text-slate-200 font-semibold">
               <span>
@@ -263,7 +261,6 @@ export default function Home() {
             </div>
           </div>
 
-          {/* بطاقة السؤال */}
           <div className="bg-white dark:bg-slate-800 rounded-2xl shadow-xl p-6 md:p-8">
             <h2
               className="text-xl md:text-2xl font-bold text-slate-800 dark:text-white mb-6 leading-relaxed"
@@ -272,7 +269,6 @@ export default function Home() {
               {question.question}
             </h2>
 
-            {/* الخيارات */}
             <div className="space-y-3">
               {question.options.map((option, index) => (
                 <button
@@ -293,7 +289,6 @@ export default function Home() {
               ))}
             </div>
 
-            {/* زر التالي */}
             <button
               onClick={handleNext}
               disabled={selectedOption === null}
@@ -319,7 +314,6 @@ export default function Home() {
   return (
     <main className="min-h-screen bg-gradient-to-b from-slate-50 to-slate-100 dark:from-slate-900 dark:to-slate-800 py-12 px-4">
       <div className="max-w-3xl mx-auto">
-        {/* بطاقة النتيجة */}
         <div className="bg-white dark:bg-slate-800 rounded-2xl shadow-xl p-8 mb-6 text-center">
           <div
             className={`text-7xl mb-4 ${
@@ -342,7 +336,6 @@ export default function Home() {
           </div>
         </div>
 
-        {/* الإجابات الخاطئة */}
         {wrongAnswers.length > 0 && (
           <div className="bg-white dark:bg-slate-800 rounded-2xl shadow-xl p-6 md:p-8 mb-6">
             <h2 className="text-2xl font-bold text-slate-800 dark:text-white mb-4">
@@ -387,7 +380,6 @@ export default function Home() {
           </div>
         )}
 
-        {/* أزرار العمل */}
         <div className="flex flex-col md:flex-row gap-3">
           <button
             onClick={handleRetake}

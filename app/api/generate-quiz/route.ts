@@ -1,48 +1,24 @@
-import { GoogleGenerativeAI } from "@google/generative-ai";
 import { NextRequest, NextResponse } from "next/server";
-
-const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY || "");
-
-// دالة retry تلقائي عند ازدحام السيرفر
-async function callWithRetry<T>(
-  fn: () => Promise<T>,
-  maxRetries = 3,
-  delayMs = 2000
-): Promise<T> {
-  for (let attempt = 0; attempt < maxRetries; attempt++) {
-    try {
-      return await fn();
-    } catch (error: unknown) {
-      const err = error as { status?: number };
-      const isLastAttempt = attempt === maxRetries - 1;
-      const isRetryable = err.status === 503 || err.status === 429;
-
-      if (isLastAttempt || !isRetryable) {
-        throw error;
-      }
-
-      const waitTime = delayMs * Math.pow(2, attempt);
-      console.log(
-        `⏳ محاولة ${attempt + 1} فشلت (${err.status}). إعادة المحاولة بعد ${waitTime}ms...`
-      );
-      await new Promise((resolve) => setTimeout(resolve, waitTime));
-    }
-  }
-  throw new Error("Max retries reached");
-}
+import {
+  generateHash,
+  getFromCache,
+  setInCache,
+  makeCacheKey,
+} from "@/lib/cache";
+import { callGeminiWithFallback } from "@/lib/gemini-client";
 
 export async function POST(request: NextRequest) {
   console.log("🔵 وصل الطلب للـ API");
   console.log("🔑 المفتاح موجود؟", !!process.env.GEMINI_API_KEY);
 
   try {
-    const { notes } = await request.json();
+    const { notes, forceRegenerate } = await request.json();
 
     if (!notes || notes.trim().length < 100) {
       return NextResponse.json({ error: "النص قصير جداً" }, { status: 400 });
     }
 
-    // قص النص لو طويل جداً (يكفي لتوليد 10 أسئلة جيدة)
+    // قص النص لو طويل جداً
     const MAX_CHARS = 30000;
     const truncatedNotes =
       notes.length > MAX_CHARS ? notes.substring(0, MAX_CHARS) : notes;
@@ -51,12 +27,17 @@ export async function POST(request: NextRequest) {
       console.log(`✂️ تم قص النص من ${notes.length} إلى ${MAX_CHARS} حرف`);
     }
 
-    const model = genAI.getGenerativeModel({
-      model: "gemini-2.5-flash",
-      generationConfig: {
-        responseMimeType: "application/json",
-      },
-    });
+    // ===== توليد بصمة النص للـ cache =====
+    const textHash = generateHash(truncatedNotes);
+    const cacheKey = makeCacheKey("text-quiz", textHash);
+
+    // ===== التحقق من الـ cache (إلا إذا المستخدم طلب إعادة توليد) =====
+    if (!forceRegenerate) {
+      const cached = getFromCache<object>(cacheKey);
+      if (cached) {
+        return NextResponse.json(cached);
+      }
+    }
 
     const prompt = `أنت معلم خبير. اقرأ المحتوى التالي وولّد اختباراً من 10 أسئلة اختيار من متعدد.
 
@@ -89,12 +70,27 @@ export async function POST(request: NextRequest) {
 ${truncatedNotes}
 """`;
 
-    const result = await callWithRetry(() => model.generateContent(prompt));
-    const responseText = result.response.text();
-    const quizData = JSON.parse(responseText);
+    const responseText = await callGeminiWithFallback(prompt, {
+      generationConfig: { responseMimeType: "application/json" },
+    });
+
+    let quizData;
+    try {
+      quizData = JSON.parse(responseText);
+    } catch {
+      return NextResponse.json(
+        { error: "حدث خطأ في معالجة الاستجابة. حاول مرة أخرى." },
+        { status: 500 }
+      );
+    }
 
     if (!quizData.questions || !Array.isArray(quizData.questions)) {
       throw new Error("صيغة الاستجابة غير صحيحة");
+    }
+
+    // حفظ النتيجة في الـ cache (فقط إذا لم يكن forceRegenerate)
+    if (!forceRegenerate) {
+      setInCache(cacheKey, quizData);
     }
 
     return NextResponse.json(quizData);
@@ -108,7 +104,7 @@ ${truncatedNotes}
       return NextResponse.json(
         {
           error:
-            "سيرفرات Google مزدحمة حالياً. حاولنا 3 مرات بدون نجاح. الرجاء المحاولة بعد دقيقتين.",
+            "كل نماذج Google مزدحمة حالياً. الرجاء المحاولة بعد دقيقتين.",
         },
         { status: 503 }
       );
